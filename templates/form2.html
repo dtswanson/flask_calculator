@@ -1,0 +1,187 @@
+<!-- HTML -->
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <title>Calculator</title>
+        <link href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.2/css/bootstrap.min.css" rel="stylesheet">
+        <style>
+            body { padding-top: 40px; }
+            .calc-panel { max-width: 480px; margin: 0 auto; }
+            .op-btn { font-size: 1.4em; padding: 12px 18px; }
+            .digit-btn { font-size: 1.4em; padding: 14px 18px; margin:4px; min-width:64px; }
+            .display-btn { width:100%; text-align:left; padding:12px 18px; font-size:1.2em; }
+            .result-btn { width:100%; padding:12px 18px; font-size:1.2em; font-weight:600; }
+            .kbd-row { margin-bottom:8px; }
+        </style>
+    </head>
+    <body>
+        <div class="container calc-panel text-center">
+            <h1>MIS Calculator</h1>
+
+            <form id="calcForm" method="post" autocomplete="off">
+                <!-- Hidden inputs to send to server -->
+                <input type="hidden" id="var_1" name="var_1" value="{{ request.form.get('var_1', '') }}">
+                <input type="hidden" id="var_2" name="var_2" value="{{ request.form.get('var_2', '') }}">
+                <input type="hidden" id="operation" name="operation" value="{{ request.form.get('operation', '') }}">
+
+                <!-- Display area (button styled, not interactive) -->
+                <button type="button" class="btn btn-default display-btn" id="exprDisplay" disabled aria-disabled="true">
+                    0
+                </button>
+
+                <!-- Result display as a full-width disabled button -->
+                <button type="button" class="btn btn-info result-btn" id="resultDisplay" disabled aria-disabled="true">
+                    {{ entry or '' }}
+                </button>
+
+                <!-- Operation buttons (set operation, do not submit) -->
+                <div class="row" style="margin-top:10px;">
+                    <div class="col-xs-3"><button type="button" class="btn btn-success op-btn btn-block" data-op="Addition">+</button></div>
+                    <div class="col-xs-3"><button type="button" class="btn btn-warning op-btn btn-block" data-op="Subtraction">−</button></div>
+                    <div class="col-xs-3"><button type="button" class="btn btn-primary op-btn btn-block" data-op="Multiplication">×</button></div>
+                    <div class="col-xs-3"><button type="button" class="btn btn-danger op-btn btn-block" data-op="Division">÷</button></div>
+                </div>
+
+                <!-- Keypad (all buttons) -->
+                <div style="margin-top:12px;">
+                    <div class="kbd-row">
+                        <button type="button" class="btn btn-default digit-btn" data-digit="7">7</button>
+                        <button type="button" class="btn btn-default digit-btn" data-digit="8">8</button>
+                        <button type="button" class="btn btn-default digit-btn" data-digit="9">9</button>
+                        <button type="button" class="btn btn-warning digit-btn" id="backspace">⌫</button>
+                    </div>
+                    <div class="kbd-row">
+                        <button type="button" class="btn btn-default digit-btn" data-digit="4">4</button>
+                        <button type="button" class="btn btn-default digit-btn" data-digit="5">5</button>
+                        <button type="button" class="btn btn-default digit-btn" data-digit="6">6</button>
+                        <button type="button" class="btn btn-danger digit-btn" id="clear">C</button>
+                    </div>
+                    <div class="kbd-row">
+                        <button type="button" class="btn btn-default digit-btn" data-digit="1">1</button>
+                        <button type="button" class="btn btn-default digit-btn" data-digit="2">2</button>
+                        <button type="button" class="btn btn-default digit-btn" data-digit="3">3</button>
+                        <button type="button" class="btn btn-success digit-btn" id="decimal">.</button>
+                    </div>
+                    <div class="kbd-row">
+                        <button type="button" class="btn btn-default digit-btn" data-digit="0" style="min-width:132px;">0</button>
+                        <button type="button" class="btn btn-primary digit-btn" id="equals" style="min-width:132px;">=</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <script>
+            (function(){
+                // Initialize state from hidden inputs (server-rendered)
+                let var1 = document.getElementById('var_1').value || '';
+                let var2 = document.getElementById('var_2').value || '';
+                let operation = document.getElementById('operation').value || '';
+                // If operation exists and var2 is empty, user is entering var_2
+                let target = operation ? 'var_2' : 'var_1';
+
+                const exprDisplay = document.getElementById('exprDisplay');
+                const resultDisplay = document.getElementById('resultDisplay');
+                const form = document.getElementById('calcForm');
+
+                function opSymbol(op) {
+                    switch(op) {
+                        case 'Addition': return '+';
+                        case 'Subtraction': return '−';
+                        case 'Multiplication': return '×';
+                        case 'Division': return '÷';
+                        default: return '';
+                    }
+                }
+
+                function updateHiddenInputs() {
+                    document.getElementById('var_1').value = var1;
+                    document.getElementById('var_2').value = var2;
+                    document.getElementById('operation').value = operation;
+                }
+
+                function updateDisplay() {
+                    let left = var1 || '';
+                    let sym = opSymbol(operation);
+                    let right = var2 || '';
+                    if (!left && !sym && !right) {
+                        exprDisplay.textContent = '0';
+                    } else {
+                        exprDisplay.textContent = (left + (sym ? (' ' + sym + ' ') : '') + right).trim();
+                    }
+                    // resultDisplay is server-rendered; keep it as-is (shows last computed entry)
+                }
+
+                // Digit and decimal handling
+                function appendChar(ch) {
+                    let cur = (target === 'var_1') ? var1 : var2;
+                    if (ch === '.') {
+                        if (cur.includes('.')) return;
+                        if (cur === '') cur = '0';
+                        cur += '.';
+                    } else {
+                        // prevent leading zeros like "00"
+                        if (cur === '0') cur = ch;
+                        else cur += ch;
+                    }
+                    if (target === 'var_1') var1 = cur; else var2 = cur;
+                    updateHiddenInputs();
+                    updateDisplay();
+                }
+
+                function backspace() {
+                    if (target === 'var_1') var1 = var1.slice(0, -1);
+                    else var2 = var2.slice(0, -1);
+                    updateHiddenInputs();
+                    updateDisplay();
+                }
+
+                function clearAll() {
+                    var1 = ''; var2 = ''; operation = ''; target = 'var_1';
+                    updateHiddenInputs();
+                    updateDisplay();
+                }
+
+                // Wire digit buttons
+                document.querySelectorAll('[data-digit]').forEach(function(btn){
+                    btn.addEventListener('click', function(){
+                        appendChar(this.getAttribute('data-digit'));
+                    });
+                });
+
+                document.getElementById('decimal').addEventListener('click', function(){ appendChar('.'); });
+                document.getElementById('backspace').addEventListener('click', backspace);
+                document.getElementById('clear').addEventListener('click', clearAll);
+
+                // Operation buttons set the operation and switch target to var_2
+                document.querySelectorAll('.op-btn').forEach(function(btn){
+                    btn.addEventListener('click', function(){
+                        const op = this.getAttribute('data-op');
+                        // If no var1 entered and there is a previous result shown, use that as var1
+                        if (!var1) {
+                            const previous = resultDisplay.textContent.trim();
+                            if (previous !== '') var1 = previous;
+                        }
+                        operation = op;
+                        target = 'var_2';
+                        updateHiddenInputs();
+                        updateDisplay();
+                    });
+                });
+
+                // Equals button submits the form with current hidden inputs
+                document.getElementById('equals').addEventListener('click', function(){
+                    // if operation not chosen, do nothing
+                    if (!operation) return;
+                    // ensure both operands exist (use 0 if missing)
+                    if (!var1) var1 = '0';
+                    if (!var2) var2 = '0';
+                    updateHiddenInputs();
+                    form.submit();
+                });
+
+                // Initial render
+                updateDisplay();
+            })();
+        </script>
+    </body>
+</html>
